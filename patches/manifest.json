@@ -1,0 +1,48 @@
+{
+ "radxa_img": "a733_android13_radxa_a7z_20250917_uart0.img",
+ "radxa_img_sha256": "5b6b3c77a80d43e200e1c8ec3a9e837dbe682df91faecd242b91c6ea3d0319a5",
+ "gsi_zip": "gsi_gms_arm64-exp-CP4A.261205.010-16984108-9f271aa6.zip",
+ "gsi_zip_sha256": "9f271aa6c28a52dcf7a47508a00edfe7cd14af0e6d4a84200f2c7140194d8c39",
+ "system_root": "d82cfa8ce09a0795488347ce18ec8b1c57556d7cc1ccfe720a45aacf0d04bbed",
+ "vendor_root": "238400a6cfdbbc0ca9c2eb04316c33f5b30974d2c3c90d4d889c1e19597644a3",
+ "vendor_extent": [
+  1464320,
+  674400
+ ],
+ "super_copy": {
+  "product_a": [
+   2140160,
+   351600
+  ],
+  "vendor_dlkm_a": [
+   2492416,
+   17952
+  ],
+  "system_dlkm_a": [
+   2510848,
+   680
+  ]
+ },
+ "head": [
+  [
+   "boot0",
+   16,
+   "boot0_sdcard.fex"
+  ],
+  [
+   "boot_package",
+   32800,
+   "boot_package.fex"
+  ]
+ ],
+ "head_raw": [
+  [
+   14,
+   "50484f454e49585f434152445f494d47000120001000020000000000"
+  ]
+ ],
+ "gpt_entries": 32,
+ "gpt_rename": {
+  "UDISK": "userdata"
+ }
+}

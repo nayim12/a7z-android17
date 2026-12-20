@@ -1,0 +1,9 @@
+# never publish keys, firmware or built images
+*.pem
+*.key
+*.img
+*.img.*
+*.zip
+*.fex
+work/
+__pycache__/
