@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.a7z.volumetile"
+    android:versionCode="9"
+    android:versionName="9.0">
+
+    <!-- targetSdk 30: newer targets may not read the a7z_hdmi_* entries in Settings.Global -->
+    <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="30" />
+
+    <application
+        android:label="A7Z controls"
+        android:icon="@drawable/ic_volume"
+        android:allowBackup="false">
+
+        <!-- Quick settings tile: tap opens the system volume slider -->
+        <service
+            android:name=".VolumeTileService"
+            android:label="Volume"
+            android:icon="@drawable/ic_volume"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Quick settings tile: shows the HDMI mode, tap opens the resolution list -->
+        <service
+            android:name=".ResolutionTileService"
+            android:label="Resolution"
+            android:icon="@drawable/ic_resolution"
+            android:exported="true"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Invisible helper: shows the volume slider, then closes -->
+        <activity
+            android:name=".ShowVolumeActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false" />
+
+        <!-- HDMI resolution screen (app drawer icon; also opened by the Resolution tile) -->
+        <activity
+            android:name=".ResolutionActivity"
+            android:label="HDMI resolution"
+            android:icon="@drawable/ic_resolution"
+            android:theme="@android:style/Theme.DeviceDefault"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- CPU speed limits and stability test (overclock patch OC1/OC2) -->
+        <activity
+            android:name=".ClockActivity"
+            android:label="A7Z clock"
+            android:icon="@drawable/ic_clock"
+            android:theme="@android:style/Theme.DeviceDefault"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

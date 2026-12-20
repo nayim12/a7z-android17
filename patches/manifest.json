@@ -3,7 +3,7 @@
  "radxa_img_sha256": "5b6b3c77a80d43e200e1c8ec3a9e837dbe682df91faecd242b91c6ea3d0319a5",
  "gsi_zip": "gsi_gms_arm64-exp-CP4A.261205.010-16984108-9f271aa6.zip",
  "gsi_zip_sha256": "9f271aa6c28a52dcf7a47508a00edfe7cd14af0e6d4a84200f2c7140194d8c39",
- "system_root": "d82cfa8ce09a0795488347ce18ec8b1c57556d7cc1ccfe720a45aacf0d04bbed",
+ "system_root": "2dba0a35aba6d6824afa1da0aedec37515cb7cfdb50cd4be6f9a10f4ec552431",
  "vendor_root": "238400a6cfdbbc0ca9c2eb04316c33f5b30974d2c3c90d4d889c1e19597644a3",
  "vendor_extent": [
   1464320,
@@ -44,5 +44,12 @@
  "gpt_entries": 32,
  "gpt_rename": {
   "UDISK": "userdata"
+ },
+ "super_bytes": 7729053696,
+ "system_start": 2512896,
+ "system_sectors": 12582912,
+ "hash_sizes": {
+  "boot": 42078208,
+  "vendor_boot": 20512768
  }
 }

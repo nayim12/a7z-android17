@@ -8,7 +8,7 @@ Inputs (you download them yourself, see README.md):
 Output:
   --out     raw disk image for balenaEtcher / Rufus / dd
 
-Needs: Linux (or WSL), python3 with the 'cryptography' module, about 60 GB free disk space.
+Needs: Linux (or WSL), python3 with the 'cryptography' module, about 30 GB free disk space.
 Everything is checked against the sha256 sums in patches/manifest.json."""
 import argparse, hashlib, json, os, shutil, struct, sys, uuid, zipfile, zlib
 
@@ -20,9 +20,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa    # noqa: E4
 
 PATCHES = os.path.join(HERE, '..', 'patches')
 MiB, GiB = 1 << 20, 1 << 30
-SUPER_SIZE = 20 * GiB                 # 16 GiB system + Radxa vendor/product/dlkm
-SYS_START = 7340032                   # sector inside super where system_a starts
-SYS_SECT = (16 * GiB) // 512
+# sizes of super / system_a come from patches/manifest.json (super_bytes, system_start, system_sectors)
 
 
 def log(*a):
@@ -196,7 +194,8 @@ def main():
     ap.add_argument('--key', required=True)
     ap.add_argument('--out', required=True)
     ap.add_argument('--work', default='work')
-    ap.add_argument('--userdata-gib', type=float, default=6.0)
+    ap.add_argument('--userdata-mib', type=int, default=100,
+                    help='data partition size in the image (grow it on the card with grow_userdata.py)')
     a = ap.parse_args()
     man = json.load(open(os.path.join(PATCHES, 'manifest.json')))
     W = a.work; os.makedirs(W, exist_ok=True)
@@ -223,8 +222,12 @@ def main():
     def extent(sect, n): stock.seek(sect * 512); return stock.read(n * 512)
     open(wp('vendor_stock.img'), 'wb').write(extent(*man['vendor_extent']))
     xorpatch.apply(wp('vendor_stock.img'), wp('vendor.img'), os.path.join(PATCHES, 'vendor.xorpatch'))
-    # 3. system (Google GSI, grown to 16 GiB, fixes)
+    # 3. system (Google GSI, resized, fixes)
     xorpatch.apply(wp('gsi_system.img'), wp('system.img'), os.path.join(PATCHES, 'system.xorpatch'))
+    # 3b. boot / vendor_boot (Radxa): CPU overclock steps. Kernel: the big-core clock driver allows up to
+    #     2418 MHz; device tree: locked extra speed steps, all at 1.15 V or less (unlocked by the A7Z Clock app)
+    xorpatch.apply(wp('boot.fex'), wp('boot_a7z.img'), os.path.join(PATCHES, 'boot.xorpatch'))
+    xorpatch.apply(wp('vendor_boot.fex'), wp('vendor_boot_a7z.img'), os.path.join(PATCHES, 'vendor_boot.xorpatch'))
 
     sig = Signer(a.key)
     # 4. vbmeta_system: Google's descriptors, our hashtree
@@ -251,11 +254,21 @@ def main():
             b = ht_pack(vx, vn, vs, vroot, vx[1], vx[2], vx[3], keep_fec=True)
         vdescs.append((t, b))
     vb_vendor = sig.build(vdescs, vv['rb'], vv['rbloc'], vv['flags'], vv['release'], vv['maj'], vv['mi']).ljust(65536, b'\0')
-    # 6. vbmeta_a: Radxa's, with both chains pointing at our key
+    # 6. vbmeta_a: Radxa's, with both chains pointing at our key and new boot / vendor_boot hashes
     tv = parse_vbmeta(open(wp('vbmeta.fex'), 'rb').read())
+    patched = {b'boot': 'boot_a7z.img', b'vendor_boot': 'vendor_boot_a7z.img'}
     nd = []
     for t, b in tv['descs']:
-        if t == 4:
+        if t == 2:
+            pnl, sl, dl = struct.unpack_from('>III', b, 40)
+            pn = bytes(b[116:116 + pnl])
+            if pn in patched:
+                size = man['hash_sizes'][pn.decode()]
+                salt = b[116 + pnl:116 + pnl + sl]
+                with open(wp(patched[pn]), 'rb') as f:
+                    dg = hashlib.sha256(salt + f.read(size)).digest()
+                b = struct.pack('>Q', size) + b[8:116 + pnl + sl] + dg + b[116 + pnl + sl + dl:]
+        elif t == 4:
             loc, pnl, pkl, fl = struct.unpack_from('>IIII', b, 0)
             pn = b[76:76 + pnl]
             if pn in (b'vbmeta_system', b'vbmeta_vendor'):
@@ -264,7 +277,9 @@ def main():
         nd.append((t, b))
     vb_top = sig.build(nd, tv['rb'], tv['rbloc'], tv['flags'], tv['release'], tv['maj'], tv['mi']).ljust(131072, b'\0')
 
-    # 7. super (20 GiB): new partition table, Radxa vendor/product/dlkm, 16 GiB system
+    # 7. super: new partition table, Radxa vendor/product/dlkm, system right after them
+    SUPER_SIZE, SYS_START, SYS_SECT = man['super_bytes'], man['system_start'], man['system_sectors']
+    assert os.path.getsize(wp('system.img')) + len(tree) <= SYS_SECT * 512
     log('writing super')
     head_stock = extent(0, 2048)
     open(wp('superhead_stock.bin'), 'wb').write(head_stock)
@@ -280,7 +295,7 @@ def main():
             shutil.copyfileobj(f, s, 1 << 24)
         s.write(tree)
 
-    # 8. disk layout: stock Radxa GPT, super 20 GiB, userdata last
+    # 8. disk layout: stock Radxa GPT, new super size, userdata last
     tpl = open(wp('sunxi_gpt.fex'), 'rb').read()
     h = tpl[512:1024]; elba, ne, es = struct.unpack_from('<QII', h, 72)
     E = tpl[elba * 512:elba * 512 + ne * es]
@@ -293,13 +308,13 @@ def main():
     for nm, f, l in parts:
         size = SUPER_SIZE // 512 if nm == 'super' else l - f + 1
         if nm == 'UDISK':
-            size = int(a.userdata_gib * GiB) // 512
+            size = a.userdata_mib * 2048
         changes[nm] = (pos, pos + size - 1); pos += size
     disk = pos + 33 + 1024                                    # backup GPT + 512 KiB slack
     main_gpt, backup_gpt, last_usable = gpt_build(tpl, man['gpt_entries'], disk, changes, man['gpt_rename'])
     assert changes['UDISK'][1] <= last_usable
-    contents = {'bootloader_a': 'boot-resource.fex', 'env_a': 'env.fex', 'boot_a': 'boot.fex',
-                'vendor_boot_a': 'vendor_boot.fex', 'init_boot_a': 'init_boot.fex', 'misc': 'misc.fex',
+    contents = {'bootloader_a': 'boot-resource.fex', 'env_a': 'env.fex', 'boot_a': 'boot_a7z.img',
+                'vendor_boot_a': 'vendor_boot_a7z.img', 'init_boot_a': 'init_boot.fex', 'misc': 'misc.fex',
                 'dtbo_a': 'dtbo.fex', 'Reserve0': 'Reserve0.fex', 'super': 'super.img'}
     blobs = {'vbmeta_a': vb_top, 'vbmeta_system_a': vb_system, 'vbmeta_vendor_a': vb_vendor}
     log('writing', a.out, '%.1f GiB' % (disk * 512 / GiB))

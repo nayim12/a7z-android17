@@ -1,0 +1,48 @@
+# Radxa Cubie A7Z board service (a7z-android17). Shell-level helper for the A7Z Controls app.
+# HDMI: the composer draws Android at persist.vendor.display.config.HDMI-A.fb ("WxH", default 1920x1080).
+#   The shell may only set persist.log.tag.*, so init copies persist.log.tag.A7ZFB into it.
+# The app asks through the log (tag A7ZHDMI): "fb WxH", "keep", "revert", "list", "cpu SMALL BIG", "cpustat".
+# After a size change the board restarts; unless the app says "keep" within 45 s the old size returns.
+# First boot: marks setup done (the Google setup wizard stops at "Protect your phone") and, if the
+#   Wi-Fi base driver did not load on that boot, restarts once (it loads on the second boot).
+on property:persist.log.tag.A7ZFB=*
+    setprop persist.vendor.display.config.HDMI-A.fb ${persist.log.tag.A7ZFB}
+
+on property:sys.boot_completed=1
+    start a7z_hdmi
+
+service a7z_hdmi /system/bin/sh -c "[ -f /data/local/tmp/a7z_hdmi.sh ] && exec sh /data/local/tmp/a7z_hdmi.sh; sed -n 's/^#S //p' /system/etc/init/a7z.rc | sh"
+    user shell
+    group shell log readproc
+    seclabel u:r:shell:s0
+    disabled
+
+#S T=persist.log.tag.A7ZTR; F=persist.log.tag.A7ZFB
+#S pub() { M=$(/vendor/bin/dispconfig -p 2>/dev/null | grep '\['); settings put global a7z_hdmi_modes "$(echo "$M" | tr '\n' ';')"; settings put global a7z_hdmi_out "$(echo "$M" | grep '\*')"
+#S  settings put global a7z_hdmi_fb "$(wm size | sed -n 's/Physical size: //p')"; settings put global a7z_hdmi_trial "$(getprop $T)"; }
+#S cpus() { P=/sys/devices/system/cpu/cpufreq/policy; t=$(dumpsys thermalservice | sed -n '/from HAL/,/cooling/p' | grep -m1 cpul | sed 's/.*mValue=//;s/,.*//')
+#S  settings put global a7z_cpu "$(cat ${P}0/scaling_cur_freq ${P}6/scaling_cur_freq ${P}0/scaling_max_freq ${P}6/scaling_max_freq | tr '\n' ' ')$t;$(cat ${P}0/scaling_available_frequencies ${P}0/scaling_boost_frequencies 2>/dev/null | tr '\n' ' ');$(cat ${P}6/scaling_available_frequencies ${P}6/scaling_boost_frequencies 2>/dev/null | tr '\n' ' ');$(awk '/^cpu[0-7] /{printf "%s:%d,%d ",substr($1,4),$2+$3+$4+$7+$8,$2+$3+$4+$5+$6+$7+$8}' /proc/stat)"; }
+#S go() { setprop $F "$1"; sleep 2; setprop sys.powerctl reboot; }
+#S cset() { setprop persist.log.tag.A7ZCL $1; setprop persist.log.tag.A7ZCB 2002000; sleep 1; setprop persist.log.tag.A7ZCB $2; }
+#S L=$(getprop persist.log.tag.A7ZCL); B=$(getprop persist.log.tag.A7ZCB); [ -n "$L" ] && [ -n "$B" ] && cset $L $B
+#S if [ "$(settings get global device_provisioned)" != 1 ]; then settings put global device_provisioned 1; settings put secure user_setup_complete 1
+#S  settings put secure tv_user_setup_complete 1; am start -a android.intent.action.MAIN -c android.intent.category.HOME; fi
+#S (sleep 60; [ -d /sys/module/aic_load_fw ] || [ -n "$(getprop persist.log.tag.A7ZWIFI)" ] || { setprop persist.log.tag.A7ZWIFI 1; setprop sys.powerctl reboot; }) &
+#S sleep 5; pub; X=$(getprop $T)
+#S N=$(settings get global a7z_hdmi_out | sed 's/.*] *//;s/@.*//;s/ //g'); C=$(getprop $F); C=${C:-1920x1080}
+#S [ -z "$X" ] && case "$N" in [0-9]*x[0-9]*) if [ "$N" != "$(getprop persist.log.tag.A7ZAUTO)" ]; then
+#S  setprop persist.log.tag.A7ZAUTO "$N"; w=${N%x*}
+#S  [ "$N" != "$C" ] && [ $w -le 3840 ] && { [ $w -gt 2560 ] && setprop $T "$N,$C"; go $N; }; fi;; esac
+#S [ -n "$X" ] && { am start -n com.a7z.volumetile/.ResolutionActivity
+#S  (sleep 45; [ "$(getprop $T)" = "$X" ] && { setprop $T ""; go ${X#*,}; }) & }
+#S logcat -v raw -T "$(date '+%m-%d %H:%M:%S.000')" -s A7ZHDMI:I | while read c n; do
+#S  case "$c" in
+#S  fb) case "$n" in *[!0-9x]*|''|x*|*x) continue;; esac
+#S   O=$(getprop $F); [ "$n" = "${O:-1920x1080}" ] && continue; setprop $T "$n,${O:-1920x1080}"; go $n ;;
+#S  keep) setprop $T ""; pub ;;
+#S  revert) X=$(getprop $T); case "$X" in *,*) setprop $T ""; go ${X#*,};; esac ;;
+#S  list) pub ;;
+#S  cpu) set -- $n; case "$1$2" in *[!0-9]*|'') continue;; esac; cset $1 $2; sleep 1; cpus ;;
+#S  cpustat) cpus ;;
+#S  esac
+#S done
