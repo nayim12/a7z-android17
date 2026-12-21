@@ -7,7 +7,9 @@ This repository holds **no Google or Radxa files**. It holds only:
 - the build script;
 - small binary patches (`patches/*.xorpatch`), which apply only to the exact original files;
 - a checksum list.
-
+ready make
+https://drive.google.com/file/d/1OF1P7_fUA_-kkI6XuyPBM6uJfB9I0dwv/view?usp=drive_link
+or
 You download the two original images yourself, and the script turns them into one `.img` file that you flash with balenaEtcher, Rufus or `dd`.
 
 ## What works
